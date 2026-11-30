@@ -4,17 +4,65 @@ session_start();
 require_once 'includes/datos.php';
 require_once 'includes/funciones.php';
 
-// TODO (UT4): Verificar sesión activa
+// Igual que en el catálogo: sin sesión no se imprime nada de la página.
+if (!isset($_SESSION['usuario'])) {
+  header('Location: index.php?redirigido=true');
+  exit;
+}
 
 $alerta = '';
 $tipo_alerta = 'alerta-ok';
 
-// TODO (UT3/UT4): Procesar acciones POST:
-// 1. Vaciar carrito o eliminar línea
-// 2. Confirmar pedido:
-//    - Validar token CSRF recibido por POST frente a $_SESSION['token'].
-//    - Si no existe o no coincide, mostrar error de seguridad ("Token CSRF inválido o ausente").
-//    - Si coincide, descontar el stock en $_SESSION['catalogo'], vaciar $_SESSION['carrito'] y confirmar pedido.
+if ($_SERVER['REQUEST_METHOD'] == 'POST') {
+  $accion = filter_input(INPUT_POST, 'accion');
+
+  if ($accion == 'vaciar') {
+    $_SESSION['carrito'] = [];
+    $alerta = 'Carrito vacío.';
+  }
+
+  if ($accion == 'eliminar') {
+    $id = filter_input(INPUT_POST, 'id_producto');
+    if (isset($_SESSION['carrito'][$id])) {
+      // El unset borra solo esa línea y deja el resto del carrito intacto.
+      unset($_SESSION['carrito'][$id]);
+      $alerta = 'Producto eliminado del carrito.';
+    }
+  }
+
+  if ($accion == 'confirmar') {
+    $token = filter_input(INPUT_POST, 'token');
+
+    // Si el campo se borra o se cambia a mano, $token llega vacío o distinto.
+    if (!is_string($token) || !isset($_SESSION['token']) || !hash_equals($_SESSION['token'], $token)) {
+      $alerta = 'Token CSRF inválido o ausente.';
+      $tipo_alerta = 'alerta-error';
+    } else {
+      // El stock se descuenta del catálogo de la sesión, que es el que ve el admin.
+      foreach ($_SESSION['carrito'] as $id => $cantidad) {
+        if (isset($_SESSION['catalogo'][$id])) {
+          $_SESSION['catalogo'][$id]['stock'] = $_SESSION['catalogo'][$id]['stock'] - $cantidad;
+        }
+      }
+
+      $_SESSION['carrito'] = [];
+      $alerta = 'Pedido confirmado. Gracias por su compra.';
+    }
+  }
+
+  // Tras procesar el POST se recarga la página, para que un F5 no repita el pedido.
+  $_SESSION['alerta'] = $alerta;
+  $_SESSION['tipo_alerta'] = $tipo_alerta;
+  header('Location: carrito.php');
+  exit;
+}
+
+// Los mensajes se leen de sesión porque el POST anterior redirigió aquí.
+if (isset($_SESSION['alerta'])) {
+  $alerta = $_SESSION['alerta'];
+  $tipo_alerta = $_SESSION['tipo_alerta'];
+  unset($_SESSION['alerta'], $_SESSION['tipo_alerta']);
+}
 
 require_once 'includes/cabecera.php';
 ?>
@@ -32,25 +80,60 @@ require_once 'includes/cabecera.php';
                 <th>Precio Unit. (IVA)</th>
                 <th>Cantidad</th>
                 <th>Subtotal</th>
+                <th></th>
             </tr>
         </thead>
         <tbody>
-            <?php
-            // TODO (UT3): Recorrer $_SESSION['carrito'] y mostrar las filas de productos.
-            // Si está vacío, mostrar una fila indicando que no hay productos.
-            ?>
+            <?php if (empty($_SESSION['carrito'])): ?>
+                <tr>
+                    <td colspan="5">No hay productos en el carrito.</td>
+                </tr>
+            <?php else: ?>
+                <?php foreach ($_SESSION['carrito'] as $id => $cantidad): ?>
+                    <?php
+                    $producto = $_SESSION['catalogo'][$id];
+                    $precio_con_iva = calcularPrecioConIVA($producto['precio']);
+                    $subtotal = $precio_con_iva * $cantidad;
+                    ?>
+                    <tr>
+                        <td><?php echo $producto['nombre']; ?></td>
+                        <td><?php echo number_format($precio_con_iva, 2, ',', '.'); ?> €</td>
+                        <td><?php echo $cantidad; ?></td>
+                        <td><?php echo number_format($subtotal, 2, ',', '.'); ?> €</td>
+                        <td>
+                            <form method="POST" action="carrito.php">
+                                <input type="hidden" name="accion" value="eliminar">
+                                <input type="hidden" name="id_producto" value="<?php echo $id; ?>">
+                                <button type="submit" class="btn btn-danger">Quitar</button>
+                            </form>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            <?php endif; ?>
         </tbody>
     </table>
 
-    <!-- TODO (UT3): Mostrar el total calculado usando procesarTotalCarrito() -->
-    <h3>Total Pedido: 0.00 €</h3>
+    <?php
+    // El callback no descuenta nada, solo devuelve el total tal cual. Está así
+    // porque la función obligatoria pide recibir siempre una función.
+    $total = procesarTotalCarrito($_SESSION['carrito'], $_SESSION['catalogo'], function ($total) {
+      return $total;
+    });
+    ?>
+    <h3>Total Pedido: <?php echo number_format($total, 2, ',', '.'); ?> €</h3>
 
-    <!-- Formulario protegido con Token CSRF (UT4) -->
+    <?php if (!empty($_SESSION['carrito'])): ?>
     <form method="POST" action="carrito.php" style="margin-top: 1.5rem;">
         <input type="hidden" name="accion" value="confirmar">
-        <!-- TODO (UT4): Inyectar aquí el campo hidden 'token' con el valor de $_SESSION['token'] -->
-        
+        <input type="hidden" name="token" value="<?php echo $_SESSION['token']; ?>">
+
         <button type="submit" class="btn btn-primary">Confirmar y Pagar Pedido</button>
+    </form>
+    <?php endif; ?>
+
+    <form method="POST" action="carrito.php" style="margin-top: .75rem;">
+        <input type="hidden" name="accion" value="vaciar">
+        <button type="submit" class="btn">Vaciar carrito</button>
     </form>
 </div>
 </body>
