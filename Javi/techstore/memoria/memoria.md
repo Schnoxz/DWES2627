@@ -6,19 +6,17 @@ Valores recogidos en la prueba, con la sesión de `admin` abierta:
 
 | Cookie | Valor observado | Caducidad | Para qué |
 |---|---|---|---|
-| `PHPSESSID` | `2h91u9v3l4tse626mm74ghg3n1` | al cerrar el navegador | identificar la sesión |
+| `PHPSESSID` | `geuapf2u23ugbgc414meip1g8e` | al cerrar el navegador | identificar la sesión |
 | `ultimo_usuario` | `admin` | 7 días | rellenar el campo del login |
-| `visitas` | `12` | 7 días | contador que sube en cada página |
+| `visitas` | `4` | 7 días | contador que sube en cada página |
 | `idioma` | `es` / `en` | 7 días | cambiar los textos de la cabecera |
 | `tema` | `claro` / `oscuro` | 7 días | cambiar la clase del `body` |
 
 El borrado se hace por dos vías: el enlace Reset Cookies caduca `idioma`, `tema` y `visitas` con `time() - 1000`, y `logout.php` caduca la cookie de sesión con `setcookie(session_name(), '', time() - 1000, '/')`.
 
-La comprobación visual se hace con F12 → pestaña Application → Cookies → `http://127.0.0.1:8131`. Hay que enseñar tres estados: después del login (`ultimo_usuario` y `visitas` creadas), después de cambiar a tema oscuro (valor modificado y caducidad de siete días) y después de Reset Cookies (las tres desaparecen).
+![Panel Application, Cookies, con los tres estados](C:\Users\javie\Desktop\DWES2627\Javi\techstore\memoria\capturas\13-cookies-estados.png)
 
-<div class="pendiente">
-Captura pendiente: F12 → Application → Cookies. Son tres pantallazos con la tabla de cookies visible (creación, modificación y borrado). El resto de la memoria ya está montado y se regenera con esas imágenes.
-</div>
+Arriba, las cookies que deja el login: `PHPSESSID`, `ultimo_usuario` y `visitas`. En medio, después de cambiar a tema oscuro y a inglés: aparecen `tema` y `idioma` con caducidad de siete días y el contador sube. Abajo, tras pulsar Reset Cookies: `idioma` y `tema` ya no están. La sesión y `ultimo_usuario` se mantienen a propósito, porque el reset solo borra las preferencias.
 
 <!-- pagebreak -->
 
@@ -26,13 +24,13 @@ Captura pendiente: F12 → Application → Cookies. Son tres pantallazos con la 
 
 Cuando se hace login, PHP escribe la sesión en un archivo dentro del directorio temporal. En XAMPP ese directorio es `C:\xampp\tmp` y el nombre del archivo es `sess_` seguido del identificador que viaja en la cookie `PHPSESSID`.
 
-En la prueba, con la sesión de `admin` y un producto en el carrito, el identificador era `2h91u9v3l4tse626mm74ghg3n1`, así que el archivo era `C:\xampp\tmp\sess_2h91u9v3l4tse626mm74ghg3n1`, de 969 bytes: ahí van el usuario, el catálogo copiado, el carrito y el token.
+En la prueba, con la sesión de `admin` y un producto en el carrito, el identificador era `geuapf2u23ugbgc414meip1g8e`, así que el archivo era `C:\xampp\tmp\sess_geuapf2u23ugbgc414meip1g8e`, de 969 bytes: ahí van el usuario, el catálogo copiado, el carrito y el token.
 
 Al pulsar Cerrar sesión, `logout.php` vacía `$_SESSION`, ejecuta `session_destroy()` y caduca la cookie. El resultado comprobado es que el archivo desaparece de la carpeta, y la siguiente visita al login crea uno nuevo y vacío.
 
-<div class="pendiente">
-Capturas pendientes: dos pantallazos de la carpeta <code>C:\xampp\tmp</code>, uno con el <code>sess_</code> de la sesión abierta y otro después del logout, donde ya no está. Para localizar el correcto, se compara el nombre del archivo con el valor de <code>PHPSESSID</code> en DevTools.
-</div>
+![Carpeta xampp\tmp antes y después del logout](C:\Users\javie\Desktop\DWES2627\Javi\techstore\memoria\capturas\14-sess-carpeta.png)
+
+Arriba está el archivo de la sesión abierta, con la misma fecha de la prueba. Abajo, después del logout, ya no aparece; el `sess_` de 0 KB que queda es el que crea la propia página de login al redirigir, con otro identificador y sin datos dentro.
 
 Para que el archivo caiga en `C:\xampp\tmp` hay que servir la aplicación con Apache desde `htdocs`, o arrancar el servidor integrado indicando la ruta:
 
