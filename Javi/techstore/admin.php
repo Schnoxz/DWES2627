@@ -41,12 +41,14 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
   } catch (Exception $e) {
     $alerta = $e->getMessage();
     $tipo_alerta = 'alerta-error';
+  } finally {
+    // Se guarde o falle el cambio, el aviso viaja en sesión y se recarga la
+    // página para que un F5 no repita el POST.
+    $_SESSION['alerta'] = $alerta;
+    $_SESSION['tipo_alerta'] = $tipo_alerta;
+    header('Location: admin.php');
+    exit;
   }
-
-  $_SESSION['alerta'] = $alerta;
-  $_SESSION['tipo_alerta'] = $tipo_alerta;
-  header('Location: admin.php');
-  exit;
 }
 
 if (isset($_SESSION['alerta'])) {
@@ -75,6 +77,8 @@ require_once 'includes/cabecera.php';
             </tr>
         </thead>
         <tbody>
+            <!-- Se recorre el catálogo de la sesión, el mismo que ve el cliente,
+                 para que el cambio de stock se refleje en toda la tienda. -->
             <?php foreach ($_SESSION['catalogo'] as $id => $producto): ?>
                 <tr>
                     <td><?php echo $id; ?></td>

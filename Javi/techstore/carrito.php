@@ -38,15 +38,34 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
       $alerta = 'Token CSRF inválido o ausente.';
       $tipo_alerta = 'alerta-error';
     } else {
-      // El stock se descuenta del catálogo de la sesión, que es el que ve el admin.
-      foreach ($_SESSION['carrito'] as $id => $cantidad) {
-        if (isset($_SESSION['catalogo'][$id])) {
+      try {
+        // Antes de tocar el stock se comprueba que el carrito sigue siendo
+        // válido: el admin puede haber bajado las existencias mientras tanto.
+        foreach ($_SESSION['carrito'] as $id => $cantidad) {
+          if (!isset($_SESSION['catalogo'][$id])) {
+            throw new Exception('Un producto del carrito ya no está disponible.');
+          }
+
+          if ($cantidad > $_SESSION['catalogo'][$id]['stock']) {
+            throw new Exception(
+              'No hay stock suficiente de ' . $_SESSION['catalogo'][$id]['nombre'] . '.'
+            );
+          }
+        }
+
+        // Solo si todas las líneas pasan la comprobación se descuenta el
+        // stock, para no dejar existencias negativas.
+        foreach ($_SESSION['carrito'] as $id => $cantidad) {
           $_SESSION['catalogo'][$id]['stock'] = $_SESSION['catalogo'][$id]['stock'] - $cantidad;
         }
-      }
 
-      $_SESSION['carrito'] = [];
-      $alerta = 'Pedido confirmado. Gracias por su compra.';
+        $_SESSION['carrito'] = [];
+        $alerta = 'Pedido confirmado. Gracias por su compra.';
+      } catch (Exception $e) {
+        // El carrito se queda intacto para que el cliente pueda ajustarlo.
+        $alerta = $e->getMessage();
+        $tipo_alerta = 'alerta-error';
+      }
     }
   }
 
@@ -91,6 +110,12 @@ require_once 'includes/cabecera.php';
             <?php else: ?>
                 <?php foreach ($_SESSION['carrito'] as $id => $cantidad): ?>
                     <?php
+                    // Si el producto desapareciera del catálogo, se salta la fila
+                    // en vez de provocar un aviso por una clave que no existe.
+                    if (!isset($_SESSION['catalogo'][$id])) {
+                      continue;
+                    }
+
                     $producto = $_SESSION['catalogo'][$id];
                     $precio_con_iva = calcularPrecioConIVA($producto['precio']);
                     $subtotal = $precio_con_iva * $cantidad;
