@@ -1,0 +1,11 @@
+# Archivos de sistema y editores
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+nbproject/
+
+# Logs y temporales de PHP
+*.log
+error_log
+sess_*
